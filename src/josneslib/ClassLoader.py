@@ -157,12 +157,8 @@ class ClassLoader:
         return False
     
     def reload_flows(self) -> None:
-        # 1. Si hay algo corriendo, lo matamos primero
-        from src import database
-        if database.flow_running:
-            database.flow_running.stop()
-            database.flow_running = None
-        
-        # 2. Limpiamos y cargamos
+        """
+        Recarga todos los flujos desde disco.
+        """
         self.database.clear()
         self.load_flows()
