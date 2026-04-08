@@ -51,60 +51,52 @@ class ClassLoader:
     
     def _load_flow_from_file(self, py_file: Path) -> None:
         """
-        Carga una clase FlowScript de un archivo Python.
+        Carga una clase FlowScript de un archivo Python forzando la recarga del disco.
         """
+        module_name = py_file.stem  
         
-        module_name = py_file.stem  # nombre sin extensión
-        
-        # Crear especificación de módulo
-        spec = importlib.util.spec_from_file_location(module_name, py_file)
-        if spec is None or spec.loader is None:
-            return
-        
-        # Cargar módulo
-        module = importlib.util.module_from_spec(spec)
-        sys.modules[module_name] = module
-        
-        try:
-            spec.loader.exec_module(module)
-        except Exception:
-            return
-        
-        # Buscar clase FlowScript
-        if not hasattr(module, "FlowScript"):
-            return
+        # 1. Limpieza total del caché de Python para este módulo
+        if module_name in sys.modules:
+            del sys.modules[module_name]
 
-        flow_class = getattr(module, "FlowScript")
-        
-        # Validar que hereda de Flow
-        if not issubclass(flow_class, Flow):
+        try:
+            # 2. Configurar la carga desde el archivo físico
+            spec = importlib.util.spec_from_file_location(module_name, py_file)
+            if spec is None or spec.loader is None:
+                return
+            
+            # 3. Crear el módulo y ejecutarlo (Aquí es donde se lee el código nuevo)
+            module = importlib.util.module_from_spec(spec)
+            sys.modules[module_name] = module # Registrarlo antes de ejecutar
+            spec.loader.exec_module(module)
+            
+            # 4. Buscar la clase FlowScript
+            if not hasattr(module, "FlowScript"):
+                return
+
+            flow_class = getattr(module, "FlowScript")
+            
+            # 5. Validaciones (Hereda de Flow, tiene nombres, etc.)
+            if not issubclass(flow_class, Flow):
+                return
+            
+            if not hasattr(flow_class, "name") or not hasattr(flow_class, "beautiful_name"):
+                return
+            
+            name = flow_class.name
+            beautiful_name = flow_class.beautiful_name
+            
+            # 6. Guardar en el diccionario (database)
+            # Nota: reload_flows ya hace el .clear(), así que no hay problema de duplicados
+            self.database[name] = FlowModel(
+                name=name, 
+                beautiful_name=beautiful_name, 
+                class_ref=flow_class
+            )
+            
+        except Exception as e:
+            print(f"Error cargando flujo desde {py_file.name}: {e}")
             return
-        
-        # Validar que tiene atributo 'name'
-        if not hasattr(flow_class, "name"):
-            return
-        
-        # Validar que tiene atributo 'beautiful_name'
-        if not hasattr(flow_class, "beautiful_name"):
-            return
-        
-        name = flow_class.name
-        beautiful_name = flow_class.beautiful_name
-        
-        # Validar que name es string
-        if not isinstance(name, str):
-            return
-        
-        # Validar que beautiful_name es string
-        if not isinstance(beautiful_name, str):
-            return
-        
-        # Validar que name no está duplicado
-        if name in self.database:
-            return
-        
-        # Guardar en database
-        self.database[name] = FlowModel(name=name, beautiful_name=beautiful_name, class_ref=flow_class)
         
     def get_flow(self, name: str) -> Optional[Type[Flow]]:
         """
@@ -165,7 +157,12 @@ class ClassLoader:
         return False
     
     def reload_flows(self) -> None:
-        """Limpia el database y recarga todos los flujos."""
+        # 1. Si hay algo corriendo, lo matamos primero
+        from src import database
+        if database.flow_running:
+            database.flow_running.stop()
+            database.flow_running = None
         
+        # 2. Limpiamos y cargamos
         self.database.clear()
         self.load_flows()
