@@ -1,7 +1,7 @@
 from gpiozero import PWMOutputDevice, OutputDevice
 
 class MotorL298N:
-    def __init__(self, pin_in1, pin_in2, pin_ena, max_rpm=200):
+    def __init__(self, pin_in1, pin_in2, pin_ena, max_rpm=400):
         self.max_rpm = max_rpm
         
         # En gpiozero definimos los pines de dirección y el de PWM
@@ -15,6 +15,7 @@ class MotorL298N:
         self.pwm.value = max(0.0, min(1.0, value))
 
     def mover(self, rpm, sentido="horario"):
+        print(f"DEBUG FISICO: IN1={self.in1.pin}, IN2={self.in2.pin}, PWM={self.pwm.value}")
         if sentido == "horario":
             self.in1.on()
             self.in2.off()
@@ -44,3 +45,18 @@ class MotorL298N:
             self.in2.close()
         except Exception as e:
             print(f"Error cerrando in2: {e}")
+            
+if __name__ == "__main__":
+    from time import sleep
+    
+    # Ejemplo de uso
+    motor = MotorL298N(pin_in1=17, pin_in2=27, pin_ena=13, max_rpm=400)
+    motor.mover(rpm=120, sentido="horario")
+
+    try:
+        while True:
+            sleep(1)
+    except KeyboardInterrupt:
+        motor.detener()
+    finally:
+        motor.cleanup()
