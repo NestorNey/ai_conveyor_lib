@@ -25,54 +25,36 @@ class Picamera2Wrapper:
     Y gestiona todo internamente.
     """
     
-    def __init__(self, height: int = 480, width: int = 640, format: str = "RGB888", camera_num: int = 0):
-        """
-        Inicializa la cámara con la configuración especificada.
-        
-        Args:
-            height: Altura de la resolución (ej: 480).
-            width: Anchura de la resolución (ej: 640).
-            format: Formato de píxeles (ej: "RGB888").
-            camera_num: Índice de la cámara (0 para la primera).
-        """
+    def __init__(self, height: int = 480, width: int = 640, format: str = "BGR888", camera_num: int = 0):
         try:
-            logger.debug(f"[Picamera2Wrapper] Inicializando cámara {camera_num} a {width}x{height}")
-            
-            # 1. Instanciar Picamera2
             self.picam2 = Picamera2(camera_num=camera_num)
             
-            # 2. Crear configuración de preview (es la más eficiente para captura directa a numpy)
-            # Usamos 'main' para definir el stream principal que consumirá capture_array
-            config = self.picam2.create_preview_configuration(
+            # 1. Configuración limpia (SOLO las llaves que libcamera acepta)
+            config = self.picam2.create_video_configuration(
                 main={
                     "size": (width, height), 
                     "format": format
                 }
             )
-            
-            # 3. Aplicar la configuración al hardware
             self.picam2.configure(config)
-            # self.picam2.set_controls({"AfMode": 2})
-            logger.debug("[Picamera2Wrapper] Configuración aplicada exitosamente")
             
-            # 4. Iniciar la cámara
-            # Si por alguna razón ya estaba iniciada (sucede en re-instanciaciones rápidas),
-            # atrapamos el error para que no truene el flujo.
+            # 2. Iniciar la cámara
+            self.picam2.start()
+
+            # 3. Configurar FPS y controles DESPUÉS del start
             try:
-                self.picam2.start()
-                logger.info("✅ Picamera2 iniciada y lista para capturar")
-                 # ✅ Autofocus continuo — DESPUÉS de start()
+                # El framerate se controla vía FrameDurationLimits
+                # 50000 microsegundos = 20 FPS (1/0.05)
+                fps_limit = 50000 
                 self.picam2.set_controls({
-                    "AfMode": 2,        # 0=Manual, 1=Auto(single), 2=Continuo
-                    "AfSpeed": 1,       # 0=Normal, 1=Rápido
-                    "AfRange": 0,       # 0=Normal, 1=Macro, 2=Full
+                    "FrameDurationLimits": (fps_limit, fps_limit)
                 })
-                logger.info("✅ Picamera2 iniciada con autofocus continuo")
-            except Exception as start_err:
-                logger.warning(f"⚠️ La cámara ya estaba en ejecución o tardó en responder: {start_err}")
-                
+                logger.info("✅ Framerate limitado a 20 FPS")
+            except Exception as e:
+                logger.warning(f"⚠️ No se pudo setear el framerate: {e}")
+
         except Exception as e:
-            logger.error(f"❌ Error crítico inicializando Picamera2: {e}", exc_info=True)
+            logger.error(f"❌ Error crítico inicializando Picamera2: {e}")
             raise
     
     def capture_array(self, *args, **kwargs):
