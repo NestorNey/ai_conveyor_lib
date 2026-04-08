@@ -186,8 +186,12 @@ class Flow:
         raise NotImplementedError("El método stop() debe ser implementado por cada flujo.")
     
     def convert_degrees_to_servo_value(self, degrees: float) -> float:
-        """Convierte grados (-45 a +45) a valor de servo (-1 a +1)"""
-        return max(-1, min(1, degrees / 45))
+        """
+        Si ahora tu servo gira más, tal vez 45° ya no sea el 1.0.
+        Ajusta la división según lo que calibres con el script.
+        """
+        # Ejemplo: Si ahora 90° es el tope (1.0)
+        return max(-1, min(1, degrees / 90))
 
 # Para typing
 from typing import Union
