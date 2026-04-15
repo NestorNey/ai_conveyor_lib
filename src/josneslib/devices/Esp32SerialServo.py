@@ -61,19 +61,19 @@ if __name__ == "__main__":
         test_servo.value = -1.0
         time.sleep(1.5)
         
-        print("Moviendo al centro (0.0)")
-        test_servo.value = 0.0
+        print("Moviendo al centro (-0.5)")
+        test_servo.value = -0.5
         time.sleep(1.5)
         
-        print("Moviendo al otro extremo (1.0)")
-        test_servo.value = 1.0
-        time.sleep(1.5)
+        # print("Moviendo al otro extremo (1.0)")
+        # test_servo.value = 1.0
+        # time.sleep(1.5)
         
-        print("Barrido suave...")
-        for i in range(-10, 11):
-            val = i / 10.0
-            test_servo.value = val
-            time.sleep(0.1)
+        # print("Barrido suave...")
+        # for i in range(-10, 11):
+        #     val = i / 10.0
+        #     test_servo.value = val
+        #     time.sleep(0.1)
             
         print("Desactivando servo (None)")
         test_servo.value = None

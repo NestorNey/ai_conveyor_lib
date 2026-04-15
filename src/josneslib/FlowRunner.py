@@ -37,26 +37,23 @@ class FlowRunner:
             raise
     
     def stop(self):
-        """Detiene el loop del flow de forma segura y espera a que limpie."""
         try:
-            logger.debug("[FlowRunner.stop] Solicitando parada de thread")
+            logger.debug("[FlowRunner.stop] Solicitando parada")
             with self._lock:
-                if not self.running:
-                    return
-                self.running = False
+                if not self.running: return
+                self.running = False # Esto rompe el while self.running del thread
             
+            # Esperar un poco a que el hilo limpie solo
             if self.thread and self.thread.is_alive():
-                # Esperamos a que el thread muera. 
-                # Si el thread muere, ya ejecutó el finally del _run_loop (donde está el cleanup)
-                self.thread.join(timeout=3.0) 
-                
-                if self.thread.is_alive():
-                    logger.warning("[FlowRunner.stop] ⚠️ El thread no murió a tiempo, limpieza forzada")
-                else:
-                    logger.info("[FlowRunner.stop] ✅ Thread finalizado correctamente")
-                    
+                self.thread.join(timeout=2.0) 
+            
+            # Si después del join sigue vivo o para asegurar:
+            # Forzamos la liberación de hardware desde aquí
+            logger.info("Asegurando liberación de hardware...")
+            self.flow.stop() 
+            
         except Exception as e:
-            logger.error(f"[FlowRunner.stop] ❌ Error: {e}", exc_info=True)
+            logger.error(f"Error en stop: {e}")
 
     def _run_loop(self):
         """Loop con bloque finally para asegurar limpieza total."""

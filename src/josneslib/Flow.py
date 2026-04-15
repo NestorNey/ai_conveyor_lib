@@ -30,6 +30,10 @@ class Flow:
         
         # Atributo para el streaming
         self.latest_jpeg = None
+        
+        # Defining the first statate
+        self.state = "Starting..."
+        self.state_callback = None
             
     @classmethod
     def get_options_model(cls) -> Dict[str, Any]:
@@ -159,17 +163,25 @@ class Flow:
         raise NotImplementedError("El método run() debe ser implementado por cada flujo.")
             
     def stream(self):
-        while True:
-            # Si todavía no hay frame (ej. la cámara apenas está arrancando)
-            if self.latest_jpeg is None:
-                sleep(0.1)
-                continue
+        try:
+            # Usamos self.running (o el flag que uses para el estado del flow)
+            # para que el stream se corte cuando detengas el proceso.
+            while getattr(self, 'running', True): 
+                if self.latest_jpeg is None:
+                    sleep(0.1)
+                    continue
+                    
+                yield (b'--frame\r\n'
+                    b'Content-Type: image/jpeg\r\n'
+                    b'Content-Length: ' + f'{len(self.latest_jpeg)}'.encode() + b'\r\n\r\n'
+                    + self.latest_jpeg + b'\r\n')
                 
-            yield (b'--frame\r\n'
-                b'Content-Type: image/jpeg\r\n'
-                b'Content-Length: ' + f'{len(self.latest_jpeg)}'.encode() + b'\r\n\r\n'
-                + self.latest_jpeg + b'\r\n')
-            sleep(0.04)
+                # 0.04s son aprox 25 FPS. Está perfecto para la Pi.
+                sleep(0.04) 
+        except Exception as e:
+            print(f"📡 Stream cortado: {e}")
+        finally:
+            print("✅ Generador de stream finalizado")
     
     def update_viewer(self, frame, quality=80):
         """
@@ -187,11 +199,46 @@ class Flow:
     
     def convert_degrees_to_servo_value(self, degrees: float) -> float:
         """
-        Si ahora tu servo gira más, tal vez 45° ya no sea el 1.0.
-        Ajusta la división según lo que calibres con el script.
+        Convierte grados (0 a 180) a valor de servo (-1.0 a 1.0).
+        Asumiendo que 0° es -1.0 y 180° es 1.0.
         """
-        # Ejemplo: Si ahora 90° es el tope (1.0)
-        return max(-1, min(1, degrees / 90))
+        # El rango total es 180 grados para un espacio de 2.0 unidades (-1 a 1)
+        # Valor = (Grados / 90) - 1
+        
+        # Si quieres que 'degrees' sea un DESPLAZAMIENTO desde el origen (-1.0):
+        val = -1.0 + (degrees / 90.0)
+        
+        return max(-1.0, min(1.0, val))
 
+    def set_state_callback(self, callback):
+        """
+        Aquí recibirás: manager.broadcast_from_thread
+        """
+        self.state_callback = callback
+        
+    def update_state(self, state: str, extra_data: dict = None):
+        """
+        Actualiza el estado interno y dispara el broadcast.
+        Soporta ser llamado desde CUALQUIER hilo (cámara, motores, etc.)
+        """
+        self.state = state
+        # Imprimimos en consola para debug local
+        if state == "RECHAZANDO" or "error" in state.lower():
+            logger.warning(f"⚠️ [Flow: {self.name}] {state}")
+        else:
+            logger.info(f"ℹ️ [Flow: {self.name}] {state}")
+        
+        if self.state_callback:
+            payload = {
+                "flow_name": self.name,
+                "state": state,
+                "data": extra_data or {}
+            }
+            # Si el callback es 'broadcast_from_thread', 
+            # él se encargará de enviarlo al loop de FastAPI sin tronar.
+            try:
+                self.state_callback(payload)
+            except Exception as e:
+                logger.error(f"Error enviando estado por socket: {e}")
 # Para typing
 from typing import Union
